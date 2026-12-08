@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>HackOS — Mini Hackathon AI Khóa 5</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=Bricolage+Grotesque:wght@600;700&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <a href="#main-content" class="skip-link">Bỏ qua tới nội dung chính</a>
+
+  <div class="root-stack" id="root-stack">
+    <!-- OFFLINE NETWORK BANNER -->
+    <div class="offline-banner" id="offline-banner" hidden role="alert">
+      <span>Mất kết nối mạng — dữ liệu nháp vẫn được giữ cục bộ, hệ thống sẽ tự đồng bộ khi có mạng trở lại.</span>
+    </div>
+
+    <!-- ADMIN VIEW-AS IMPERSONATION BANNER (CHARCOAL — NEVER BLENDS WITH ALERTS) -->
+    <div class="preview-banner" id="preview-banner" hidden role="status" aria-label="Chế độ xem thử góc nhìn người dùng">
+      <div class="preview-banner-left">
+        <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true">
+          <path d="M2 10s3-5.5 8-5.5S18 10 18 10s-3 5.5-8 5.5S2 10 2 10z"/><circle cx="10" cy="10" r="2.5"/>
+        </svg>
+        <span id="preview-banner-text">Đang xem như...</span>
+      </div>
+      <div class="preview-banner-actions">
+        <label class="preview-write-toggle" title="Mặc định chế độ xem thử chỉ đọc để tránh thay đổi nhầm dữ liệu người khác">
+          <input type="checkbox" id="chk-impersonate-write" />
+          <span>Cho phép thao tác thay</span>
+        </label>
+        <button type="button" class="btn btn-sm btn-ghost-dark" id="btn-switch-preview">Đổi người</button>
+        <button type="button" class="btn btn-sm btn-outline-dark" id="btn-exit-preview">Thoát</button>
+      </div>
+    </div>
+
+    <div class="app-shell is-login" id="app-shell">
+      <!-- SIDEBAR -->
+      <aside class="sidebar" id="app-sidebar" aria-label="Điều hướng theo vai trò">
+        <div class="sidebar-brand">
+          <span class="brand-mark" aria-hidden="true">H</span>
+          <div class="brand-text">
+            <div class="brand-name">HackOS</div>
+            <div class="brand-sub">Hackathon AI · K5</div>
+          </div>
+          <button type="button" class="icon-btn sidebar-collapse-btn" id="btn-toggle-sidebar" aria-label="Thu gọn thanh bên" title="Thu gọn thanh bên">
+            <svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true">
+              <path d="M12.5 5L7.5 10l5 5" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </button>
+        </div>
+
+        <div class="sidebar-account" id="sidebar-account"></div>
+        <nav class="sidebar-nav" id="desktop-nav"></nav>
+
+        <div class="sidebar-footer">
+          <button type="button" class="btn btn-sm" id="btn-help-sidebar" style="width:100%">Cần hỗ trợ? Nhắn Ban Tổ Chức</button>
+          <button type="button" class="btn btn-sm btn-subtle" id="btn-logout-sidebar" style="width:100%">Đăng xuất</button>
+        </div>
+      </aside>
+
+      <!-- TOP HEADER STACK (TOPBAR + EVENT TIMELINE BAR) -->
+      <div class="top-chrome" id="top-chrome">
+        <header class="topbar">
+          <button type="button" class="mobile-menu-btn" id="open-mobile-nav" aria-label="Mở menu điều hướng" aria-expanded="false" aria-controls="mobile-drawer">
+            <svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true">
+              <path d="M3 5h14M3 10h14M3 15h14" stroke-linecap="round"/>
+            </svg>
+          </button>
+
+          <nav class="breadcrumb" aria-label="Vị trí hiện tại">
+            <span class="breadcrumb-root" id="bc-role">Cổng Đăng nhập</span>
+            <span class="breadcrumb-sep" aria-hidden="true">/</span>
+            <span class="breadcrumb-current" id="bc-title" aria-current="page">Đăng nhập</span>
+          </nav>
+
+          <div class="topbar-spacer"></div>
+
+          <button type="button" class="cmd-trigger" id="open-cmd" aria-label="Tìm nhanh toàn hệ thống (Command K)">
+            <svg viewBox="0 0 20 20" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true">
+              <circle cx="9" cy="9" r="6"/><path d="M13.5 13.5L17 17" stroke-linecap="round"/>
+            </svg>
+            <span class="hide-sm">Tìm nhanh...</span>
+            <kbd class="kbd hide-sm">⌘K</kbd>
+          </button>
+
+          <button type="button" class="icon-btn" id="btn-open-notifs" aria-label="Hộp thông báo và việc sắp tới" style="display:none">
+            <svg viewBox="0 0 20 20" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true">
+              <path d="M15 13.5H5l1.2-1.8V8.5a3.8 3.8 0 017.6 0v3.2L15 13.5z"/><path d="M8.5 15.5a1.6 1.6 0 003 0"/>
+            </svg>
+            <span class="notif-count" id="notif-badge" hidden>0</span>
+          </button>
+
+          <button type="button" class="btn btn-sm" id="btn-open-viewas" aria-label="Xem thử dưới góc nhìn người dùng khác" style="display:none">
+            <svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true">
+              <path d="M2 10s3-5.5 8-5.5S18 10 18 10s-3 5.5-8 5.5S2 10 2 10z"/><circle cx="10" cy="10" r="2.5"/>
+            </svg>
+            <span class="hide-sm">Xem thử</span>
+          </button>
+        </header>
+
+        <!-- LIVE EVENT TIMELINE BAR (CH-01) -->
+        <div class="event-timeline-bar" id="event-timeline-bar" hidden>
+          <div class="etb-left">
+            <span class="etb-stage-pill" id="etb-stage">Chặng 4</span>
+            <span class="etb-text" id="etb-label">Thứ Bảy 29/11 · Theo dõi 4 Mốc &amp; Chuẩn bị Vòng 2</span>
+          </div>
+          <div class="etb-right">
+            <span class="etb-next" id="etb-next">Kế tiếp: Mốc 4 · 14:30</span>
+            <span class="etb-updated" id="etb-updated">Vừa cập nhật</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- MAIN VIEWPORT -->
+      <main class="main-viewport" id="main-content" tabindex="-1"></main>
+
+      <!-- MOBILE BOTTOM NAVIGATION BAR (MB-01) -->
+      <nav class="mobile-bottom-nav" id="mobile-bottom-nav" aria-label="Điều hướng nhanh di động" hidden></nav>
+    </div>
+  </div>
+
+  <!-- MOBILE DRAWER -->
+  <dialog class="modal" id="mobile-drawer" aria-label="Điều hướng di động">
+    <div class="modal-header">
+      <strong style="font-family:var(--font-display)">Danh mục màn hình</strong>
+      <button type="button" class="btn btn-sm" id="close-mobile-nav" aria-label="Đóng menu">Đóng</button>
+    </div>
+    <div class="modal-body" id="mobile-nav-container" style="padding:10px"></div>
+  </dialog>
+
+  <!-- GLOBAL QUICK FINDER (⌘K) -->
+  <dialog class="modal" id="cmd-dialog" aria-label="Tìm nhanh toàn hệ thống">
+    <div class="modal-header" style="padding:10px 14px">
+      <label for="cmd-input" class="sr-only">Tìm kiếm toàn hệ thống</label>
+      <input id="cmd-input" type="text" role="combobox" aria-expanded="true" aria-controls="cmd-list" aria-autocomplete="list"
+        class="input" style="border:0;padding:4px 0" placeholder="Gõ mã phòng (H209), tên đội, Mã học viên, FAQ hoặc lệnh nhanh..." />
+      <kbd class="kbd">ESC</kbd>
+    </div>
+    <ul class="cmd-list" id="cmd-list" role="listbox"></ul>
+    <div class="cmd-footer">
+      <span><kbd class="kbd">↑</kbd> <kbd class="kbd">↓</kbd> di chuyển</span>
+      <span><kbd class="kbd">Enter</kbd> mở</span>
+      <span><kbd class="kbd">Esc</kbd> đóng</span>
+    </div>
+  </dialog>
+
+  <!-- RIGHT SIDE NOTIFICATION DRAWER (CB-02) -->
+  <dialog class="drawer-right" id="notif-dialog" aria-labelledby="notif-title">
+    <div class="modal-header">
+      <div>
+        <strong id="notif-title" style="font-family:var(--font-display)">Thông báo &amp; Việc sắp tới</strong>
+        <div class="card-subtitle">Thông báo thuộc đúng vai trò và phòng của bạn</div>
+      </div>
+      <button type="button" class="icon-btn" id="close-notifs" aria-label="Đóng hộp thông báo">
+        <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true">
+          <path d="M5 5l10 10M15 5L5 15" stroke-linecap="round"/>
+        </svg>
+      </button>
+    </div>
+    <div class="modal-body drawer-body" id="notif-body"></div>
+  </dialog>
+
+  <!-- RIGHT SIDE DETAIL DRAWER (TEAM / ACCOUNT / CONFLICT / MILESTONE — CH-70) -->
+  <dialog class="drawer-right" id="side-drawer" aria-labelledby="side-drawer-title">
+    <div class="modal-header">
+      <strong id="side-drawer-title" style="font-family:var(--font-display)">Chi tiết</strong>
+      <button type="button" class="icon-btn" id="close-side-drawer" aria-label="Đóng bảng chi tiết">
+        <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true">
+          <path d="M5 5l10 10M15 5L5 15" stroke-linecap="round"/>
+        </svg>
+      </button>
+    </div>
+    <div class="modal-body drawer-body" id="side-drawer-body"></div>
+    <div class="modal-footer" id="side-drawer-footer"></div>
+  </dialog>
+
+  <!-- ADMIN VIEW-AS IMPERSONATION PICKER -->
+  <dialog class="modal" id="viewas-dialog" aria-labelledby="viewas-title">
+    <div class="modal-header">
+      <div>
+        <strong id="viewas-title" style="font-family:var(--font-display)">Xem thử góc nhìn người dùng khác</strong>
+        <div class="card-subtitle">Mặc định chỉ đọc để an toàn — có thể bật thao tác thay khi cần</div>
+      </div>
+      <button type="button" class="icon-btn" id="close-viewas" aria-label="Đóng hộp thoại xem thử">
+        <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true">
+          <path d="M5 5l10 10M15 5L5 15" stroke-linecap="round"/>
+        </svg>
+      </button>
+    </div>
+    <div class="modal-body" id="viewas-body" style="max-height:70vh;overflow-y:auto"></div>
+  </dialog>
+
+  <!-- REUSABLE ACTION MODAL -->
+  <dialog class="modal" id="action-dialog" aria-labelledby="action-dialog-title">
+    <div class="modal-header">
+      <strong id="action-dialog-title" style="font-family:var(--font-display)">Thao tác</strong>
+      <button type="button" class="icon-btn" id="close-action-dialog" aria-label="Đóng hộp thoại">
+        <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true">
+          <path d="M5 5l10 10M15 5L5 15" stroke-linecap="round"/>
+        </svg>
+      </button>
+    </div>
+    <div class="modal-body" id="action-dialog-body"></div>
+    <div class="modal-footer" id="action-dialog-footer"></div>
+  </dialog>
+
+  <!-- DESTRUCTIVE CONFIRMATION MODAL (CH-50) -->
+  <dialog class="modal" id="confirm-dialog" aria-labelledby="confirm-dialog-title">
+    <div class="modal-header">
+      <strong id="confirm-dialog-title" style="font-family:var(--font-display)">Xác nhận thao tác</strong>
+      <button type="button" class="icon-btn" id="close-confirm-dialog" aria-label="Hủy">
+        <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true">
+          <path d="M5 5l10 10M15 5L5 15" stroke-linecap="round"/>
+        </svg>
+      </button>
+    </div>
+    <div class="modal-body" id="confirm-dialog-body"></div>
+    <div class="modal-footer" id="confirm-dialog-footer"></div>
+  </dialog>
+
+  <div id="toast-root" role="status" aria-live="polite"></div>
+
+  <script src="/app.js"></script>
+</body>
+</html>

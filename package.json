@@ -1,0 +1,15 @@
+{
+  "name": "hackos-app",
+  "version": "4.0.0",
+  "description": "HackOS 4.0 — Hệ thống Quản lý Sự kiện Hackathon Toàn diện (Node 24 + SQLite + Anti-AI-Slop UI)",
+  "type": "module",
+  "scripts": {
+    "start": "node src/start.js",
+    "seed": "node src/db/seed.js",
+    "test": "node --test tests/*.test.js",
+    "audit:ui": "node scripts/audit-ui.js"
+  },
+  "engines": {
+    "node": ">=22.5.0"
+  }
+}
