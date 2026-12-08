@@ -608,4 +608,25 @@ test('R2-UX-OVERHAUL: activation flow, change-password, lookup-room, stable zone
   const blockEmptyLock = await admin.req('POST', '/api/finals/audit/lock', { roomCode: 'H210', locked: true });
   assert.equal(blockEmptyLock.status, 400);
   assert.equal(blockEmptyLock.data.code, 'NO_ACTIVE_JUDGE_BALLOT');
+
+  // 8. Cohort backup & Launch New Cohort with CSV import (resets to Stage 1 & clears old teams)
+  const backup = await admin.req('GET', '/api/exports/cohort-backup.json');
+  assert.equal(backup.status, 200);
+  assert.ok(Array.isArray(backup.data.teams) && backup.data.teams.length > 0);
+
+  const newCohort = await admin.req('POST', '/api/event/new-cohort', {
+    eventName: 'Mini Hackathon AI Khóa 6',
+    eventDates: '12–13/04/2027',
+    demoMode: false,
+    keepRoomLayouts: true,
+    keepFaqs: true,
+    csvText: 'Tên đội,Khối lớp,Chủ đề,Phòng,Cụm,Nhóm trưởng,Mã HV\nK6Alpha,Khối L3A,Chủ đề A · Giáo dục,H209,Cụm 1,Nguyễn Văn K6,2A202700001'
+  });
+  assert.equal(newCohort.status, 200);
+  assert.equal(newCohort.data.importedTeams, 1);
+  assert.equal(newCohort.data.eventConfig.currentStage, 1);
+  assert.equal(newCohort.data.eventConfig.eventName, 'Mini Hackathon AI Khóa 6');
+  const teamsAfter = await admin.req('GET', '/api/teams');
+  assert.equal(teamsAfter.data.teams.length, 1);
+  assert.equal(teamsAfter.data.teams[0].name, 'K6Alpha');
 });

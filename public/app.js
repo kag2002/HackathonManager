@@ -1172,8 +1172,8 @@
               el('div', { style: { fontSize: '12.5px', color: 'var(--ink-muted)' } }, cfg.eventName || 'Mini Hackathon AI Khóa 5')
             ])
           ]),
-          el('h1', { className: 'page-title', style: { fontSize: '24px', marginTop: '4px' } }, 'Cổng điều hành Mini Hackathon AI Khóa 5'),
-          el('p', { style: { margin: '0', color: 'var(--ink-secondary)', fontSize: '13.5px' } }, 'Thời gian: Thứ Sáu – Thứ Bảy (28–29/11/2026) · 7 phòng thi · 169 đội thi.'),
+          el('h1', { className: 'page-title', style: { fontSize: '24px', marginTop: '4px' } }, 'Cổng điều hành ' + (cfg.eventName || 'Mini Hackathon AI')),
+          el('p', { style: { margin: '0', color: 'var(--ink-secondary)', fontSize: '13.5px' } }, 'Thời gian: ' + (cfg.eventDates || '28–29/11/2026') + ' · 7 phòng thi · Quản lý toàn trình.'),
           el('div', { className: 'card-subtle', style: { padding: '12px 14px', display: 'flex', flexDirection: 'column', gap: '8px', fontSize: '12.5px', color: 'var(--ink-secondary)' } }, [
             el('strong', { style: { color: 'var(--ink-primary)' } }, 'Tra cứu nhanh phòng thi (không cần đăng nhập)'),
             el('div', { style: { display: 'flex', gap: '6px' } }, [
@@ -1266,13 +1266,136 @@
     const roomMatrix = ov.roomMatrix || [];
     const recentActivity = ov.recentActivity || [];
 
+    function openNewCohortWizard() {
+      const dlg = document.getElementById('action-dialog');
+      document.getElementById('action-dialog-title').textContent = 'Khởi tạo Khóa Hackathon mới';
+      const body = document.getElementById('action-dialog-body'), footer = document.getElementById('action-dialog-footer');
+      let step = 1;
+      let eventName = 'Mini Hackathon AI Khóa 6';
+      let eventDates = '12–13/04/2027';
+      let demoMode = false;
+      let keepRoomLayouts = true;
+      let keepFaqs = true;
+      let importMode = 'empty';
+      let csvText = '';
+
+      function drawWizard() {
+        body.textContent = '';
+        footer.textContent = '';
+        const stepBar = el('div', { className: 'chip-bar', style: { marginBottom: '12px' } }, [
+          ['1. Thông tin & Sao lưu', 1],
+          ['2. Dữ liệu giữ lại', 2],
+          ['3. Danh sách đội', 3]
+        ].map(([lbl, n]) => el('span', { className: 'chip-btn', 'aria-pressed': String(step === n) }, lbl)));
+
+        if (step === 1) {
+          body.appendChild(el('div', { style: { display: 'flex', flexDirection: 'column', gap: '12px' } }, [
+            stepBar,
+            el('div', { className: 'alert alert-teal', style: { justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap' } }, [
+              el('span', { style: { fontSize: '12.5px' } }, 'Nên tải bản sao lưu khóa hiện tại trước khi xóa dữ liệu cũ.'),
+              el('a', { href: '/api/exports/cohort-backup.json', download: 'hackos-cohort-backup.json', className: 'btn btn-sm' }, [icon('download', 13), 'Tải sao lưu (.json)'])
+            ]),
+            el('div', { className: 'field' }, [
+              el('label', { for: 'nc-name' }, 'Tên khóa mới'),
+              el('input', { id: 'nc-name', className: 'input', value: eventName, onInput: e => { eventName = e.target.value; } })
+            ]),
+            el('div', { className: 'field' }, [
+              el('label', { for: 'nc-dates' }, 'Thời gian diễn ra'),
+              el('input', { id: 'nc-dates', className: 'input', value: eventDates, placeholder: 'Ví dụ: 12–13/04/2027', onInput: e => { eventDates = e.target.value; } })
+            ]),
+            el('label', { style: { display: 'flex', alignItems: 'center', gap: '8px', fontSize: '13px', cursor: 'pointer' } }, [
+              el('input', { type: 'checkbox', checked: demoMode, onChange: e => { demoMode = e.target.checked; } }),
+              'Bật chế độ dùng thử (hiện danh sách đăng nhập nhanh ngoài cổng)'
+            ])
+          ]));
+          footer.appendChild(el('button', { type: 'button', className: 'btn', onClick: () => dlg.close() }, 'Hủy'));
+          footer.appendChild(el('button', {
+            type: 'button', className: 'btn btn-primary',
+            onClick: () => {
+              if (!eventName.trim() || !eventDates.trim()) { showToast('Vui lòng nhập Tên khóa và Thời gian.', true); return; }
+              step = 2; drawWizard();
+            }
+          }, ['Tiếp theo', icon('arrowRight', 13)]));
+        } else if (step === 2) {
+          body.appendChild(el('div', { style: { display: 'flex', flexDirection: 'column', gap: '12px' } }, [
+            stepBar,
+            el('p', { style: { margin: 0, fontSize: '13px', color: 'var(--ink-secondary)' } }, 'Hệ thống sẽ giữ nguyên tài khoản Điều phối tổng, Key Coach và Giảng viên; đồng thời xóa sạch đội thi, bài nộp, phiếu chấm và tin nhắn của khóa cũ.'),
+            el('label', { style: { display: 'flex', alignItems: 'center', gap: '8px', padding: '10px', border: '1px solid var(--border-subtle)', borderRadius: 'var(--r-control)', cursor: 'pointer' } }, [
+              el('input', { type: 'checkbox', checked: keepRoomLayouts, onChange: e => { keepRoomLayouts = e.target.checked; } }),
+              el('div', null, [el('strong', { style: { fontSize: '13px' } }, 'Giữ nguyên sơ đồ lưới 7 phòng thi'), el('div', { style: { fontSize: '11.5px', color: 'var(--ink-muted)' } }, 'Giữ lại bố cục 15×15 và vị trí các cụm đã vẽ')])
+            ]),
+            el('label', { style: { display: 'flex', alignItems: 'center', gap: '8px', padding: '10px', border: '1px solid var(--border-subtle)', borderRadius: 'var(--r-control)', cursor: 'pointer' } }, [
+              el('input', { type: 'checkbox', checked: keepFaqs, onChange: e => { keepFaqs = e.target.checked; } }),
+              el('div', null, [el('strong', { style: { fontSize: '13px' } }, 'Giữ lại kho Hỏi đáp Thường gặp'), el('div', { style: { fontSize: '11.5px', color: 'var(--ink-muted)' } }, 'Tái sử dụng các câu hỏi thể lệ đã biên soạn')])
+            ])
+          ]));
+          footer.appendChild(el('button', { type: 'button', className: 'btn', onClick: () => { step = 1; drawWizard(); } }, 'Quay lại'));
+          footer.appendChild(el('button', { type: 'button', className: 'btn btn-primary', onClick: () => { step = 3; drawWizard(); } }, ['Tiếp theo', icon('arrowRight', 13)]));
+        } else {
+          body.appendChild(el('div', { style: { display: 'flex', flexDirection: 'column', gap: '12px' } }, [
+            stepBar,
+            el('div', { className: 'segmented', style: { width: '100%' } }, [
+              ['empty', 'Bắt đầu trống (0 đội)'],
+              ['csv', 'Nhập danh sách từ CSV']
+            ].map(([m, lbl]) => el('button', {
+              type: 'button', className: 'seg-btn', style: { flex: '1' },
+              'aria-pressed': String(importMode === m),
+              onClick: () => { importMode = m; drawWizard(); }
+            }, lbl))),
+            importMode === 'csv' ? el('div', { style: { display: 'flex', flexDirection: 'column', gap: '8px' } }, [
+              el('input', {
+                type: 'file', accept: '.csv,.txt', className: 'input',
+                onChange: e => {
+                  const file = e.target.files && e.target.files[0];
+                  if (!file) return;
+                  const reader = new FileReader();
+                  reader.onload = ev => { csvText = String(ev.target.result || ''); drawWizard(); };
+                  reader.readAsText(file);
+                }
+              }),
+              el('textarea', {
+                className: 'textarea mono', rows: 5, style: { fontSize: '11.5px' },
+                placeholder: 'Tên đội,Khối lớp,Chủ đề,Phòng,Cụm,Tên Nhóm trưởng,Mã HV NT,TV2,Mã HV2,TV3,Mã HV3,TV4,Mã HV4\nAlphaAI,Khối L3A,Chủ đề A · Giáo dục,H209,Cụm 1,Nguyễn An,2A202700001,...',
+                value: csvText,
+                onInput: e => { csvText = e.target.value; }
+              })
+            ]) : el('div', { className: 'alert alert-warn', style: { fontSize: '12.5px' } }, [icon('warn', 15), el('div', null, 'Xác nhận khởi tạo sẽ đưa sự kiện về Chặng 1 và xóa toàn bộ dữ liệu thi đấu của khóa trước.')])
+          ]));
+          footer.appendChild(el('button', { type: 'button', className: 'btn', onClick: () => { step = 2; drawWizard(); } }, 'Quay lại'));
+          footer.appendChild(el('button', {
+            type: 'button', className: 'btn btn-warn',
+            onClick: async () => {
+              try {
+                const res = await api('POST', '/api/event/new-cohort', {
+                  eventName: eventName.trim(),
+                  eventDates: eventDates.trim(),
+                  demoMode,
+                  keepRoomLayouts,
+                  keepFaqs,
+                  csvText: importMode === 'csv' ? csvText : ''
+                });
+                dlg.close();
+                await refreshSession();
+                await loadPageData();
+                showToast('Đã khởi tạo "' + eventName.trim() + '" (Chặng 1 · ' + (res.importedTeams || 0) + ' đội)!');
+                renderApp();
+              } catch (err) { showToast(err.message, true); }
+            }
+          }, 'Khởi tạo Khóa mới'));
+        }
+      }
+      drawWizard();
+      dlg.showModal();
+    }
+
     return el('div', { className: 'page-wrap' }, [
       el('div', { className: 'page-header' }, [
         el('div', null, [
           el('h1', { className: 'page-title' }, 'Tổng quan sự kiện'),
-          el('p', { className: 'page-desc' }, 'Mini Hackathon AI Khóa 5 (28–29/11/2026) · ' + (cfg.stageLabel || 'Chặng 4'))
+          el('p', { className: 'page-desc' }, (cfg.eventName || 'Mini Hackathon AI') + ' (' + (cfg.eventDates || '28–29/11/2026') + ') · ' + (cfg.stageLabel || 'Chặng 4'))
         ]),
         el('div', { className: 'header-actions' }, [
+          el('button', { type: 'button', className: 'btn btn-sm', onClick: openNewCohortWizard }, [icon('plus', 14), 'Khởi tạo Khóa mới']),
           el('select', {
             className: 'select', 'aria-label': 'Chuyển chặng sự kiện hiện tại',
             style: { width: 'auto', fontSize: '12.5px', padding: '5px 10px' },

@@ -1760,5 +1760,156 @@ export async function handleCoreRoutes(ctx) {
     return sendJson(200, { ok: true, incident: found });
   }
 
+  /* ---------- COHORT BACKUP & NEW COHORT INITIALIZATION ---------- */
+  if (pathname === '/api/exports/cohort-backup.json' && method === 'GET') {
+    requireRole(['admin']);
+    const cfg = getEventConfig(db);
+    const payload = {
+      exportedAt: new Date().toISOString(),
+      eventConfig: cfg,
+      rooms: db.prepare('SELECT * FROM rooms ORDER BY code ASC').all(),
+      teams: db.prepare('SELECT * FROM teams ORDER BY room_code ASC, name ASC').all(),
+      milestones: db.prepare('SELECT * FROM team_milestones').all(),
+      finalsAuditBallots: db.prepare('SELECT * FROM finals_audit_ballots').all(),
+      finalsRoomLocks: db.prepare('SELECT * FROM finals_room_locks').all(),
+      surveys: db.prepare('SELECT * FROM surveys').all()
+    };
+    res.writeHead(200, {
+      'Content-Type': 'application/json; charset=utf-8',
+      'Content-Disposition': 'attachment; filename="hackos-cohort-backup.json"'
+    });
+    res.end(JSON.stringify(payload, null, 2));
+    return true;
+  }
+
+  if (pathname === '/api/event/new-cohort' && method === 'POST') {
+    requireRole(['admin']);
+    const body = await readBody();
+    const eventName = String(body.eventName || '').trim();
+    const eventDates = String(body.eventDates || '').trim();
+    if (!eventName || !eventDates) {
+      throw new HttpError(400, 'INVALID_COHORT_CONFIG', 'Vui lòng nhập đầy đủ Tên khóa mới và Thời gian diễn ra.');
+    }
+    const demoMode = body.demoMode ? 1 : 0;
+    const keepRoomLayouts = body.keepRoomLayouts !== false;
+    const keepFaqs = body.keepFaqs !== false;
+    const csvText = String(body.csvText || '').trim();
+
+    // Parse optional CSV lines: teamName,cohort,track,roomCode,zoneName,leaderName,leaderStudentId[,m2Name,m2Id,m3Name,m3Id,m4Name,m4Id]
+    const parsedTeams = [];
+    if (csvText) {
+      const lines = csvText.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+      for (let i = 0; i < lines.length; i++) {
+        const cols = lines[i].split(',').map(c => c.trim());
+        if (i === 0 && /team|tên đội/i.test(cols[0])) continue; // skip header row
+        if (!cols[0] || !cols[5] || !cols[6]) continue;
+        parsedTeams.push({
+          teamName: cols[0],
+          cohort: cols[1] || 'Khối L3A',
+          track: cols[2] || 'Chủ đề A · Giáo dục',
+          roomCode: normalizeRoomCode(cols[3] || 'H209') || 'H209',
+          zoneName: cols[4] || 'Cụm 1',
+          leaderName: cols[5],
+          leaderStudentId: cols[6],
+          m2Name: cols[7] || '', m2Id: cols[8] || '',
+          m3Name: cols[9] || '', m3Id: cols[10] || '',
+          m4Name: cols[11] || '', m4Id: cols[12] || ''
+        });
+      }
+    }
+
+    let importedTeams = 0;
+    withTransaction(db, () => {
+      const upsertCfg = db.prepare(
+        `INSERT INTO event_config (key, value) VALUES (?, ?)
+         ON CONFLICT(key) DO UPDATE SET value = excluded.value`
+      );
+      const cfgEntries = {
+        event_name: eventName,
+        event_dates: eventDates,
+        current_stage: '1',
+        stage_label: 'Cấp tài khoản & chuẩn bị',
+        next_milestone: 'Mốc 1',
+        next_deadline_label: '18:30 Ngày 1',
+        demo_mode: demoMode ? '1' : '0',
+        peoples_choice_blind: '1'
+      };
+      for (const [k, v] of Object.entries(cfgEntries)) upsertCfg.run(k, v);
+
+      const clearTables = [
+        'activation_tokens', 'user_personal_tasks', 'user_checklist_progress',
+        'announcement_acks', 'survey_responses', 'contributions',
+        'peoples_choice_votes', 'quick_poll_votes', 'cluster_ballots',
+        'judge_scores', 'finals_audit_ballots', 'finals_audit_logs',
+        'finals_room_locks', 'room_warroom_state', 'message_replies', 'messages',
+        'milestone_revisions', 'team_milestones', 'teams'
+      ];
+      for (const tbl of clearTables) {
+        db.prepare(`DELETE FROM ${tbl}`).run();
+      }
+      db.prepare("DELETE FROM users WHERE role_key IN ('leader', 'member')").run();
+      if (!keepFaqs) {
+        db.prepare('DELETE FROM faq_feedback').run();
+        db.prepare('DELETE FROM faqs').run();
+      }
+      if (!keepRoomLayouts) {
+        db.prepare("UPDATE rooms SET shape = 'clusters', layout_json = NULL").run();
+      }
+
+      const rmCodes = db.prepare('SELECT code FROM rooms').all().map(r => r.code);
+      const lockStmt = db.prepare("INSERT OR IGNORE INTO finals_room_locks (room_code, locked, locked_by, locked_at) VALUES (?, 0, '', '')");
+      for (const rc of rmCodes) lockStmt.run(rc);
+
+      const tStmt = db.prepare(
+        `INSERT INTO teams (id, code, name, cohort, track, room_code, zone_name, leader_name, leader_student_id,
+          member2_name, member2_student_id, member3_name, member3_student_id, member4_name, member4_student_id,
+          status, severity, diagnostic_note, checked_in, calling_coach, coach_note, product_tagline)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Hợp lệ', 'success', '', 0, 0, '', '')`
+      );
+      const uStmt = db.prepare(
+        `INSERT OR IGNORE INTO users (id, name, login_id, password_hash, temp_password_hint, must_change_password, role_key, role_label, group_label, room_code, zone_label, team_id, scope_text, active)
+         VALUES (?, ?, ?, ?, ?, 1, ?, ?, 'Tài khoản Đội & Thành viên', ?, ?, ?, ?, 1)`
+      );
+      const tokStmt = db.prepare("INSERT INTO activation_tokens (token, user_id, expires_at) VALUES (?, ?, datetime('now', '+48 hours'))");
+      const msStmt = db.prepare(
+        `INSERT INTO team_milestones (id, team_id, code, name, deadline, points, status, version, locked_fields_json, data_json, hard_gates_json)
+         VALUES (?, ?, ?, ?, ?, ?, 'Đang mở · Chưa nộp', 1, '[]', '{}', '[false,false,false,false]')`
+      );
+      const msDefs = [
+        ['M1', 'Chốt ý tưởng, Chủ đề & Kho mã nguồn', '18:30 Ngày 1', 20],
+        ['M2', 'Thiết kế hệ thống & Khóa chuẩn đánh giá', '21:00 Ngày 1', 20],
+        ['M3', 'Bản chạy thử AI thật & Bằng chứng người dùng', '10:30 Ngày 2', 30],
+        ['M4', 'Slide PDF, Video dự phòng & Kiểm thử Lượt 2', '14:30 Ngày 2', 30]
+      ];
+
+      for (const item of parsedTeams) {
+        const tid = 'T_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+        const rc = rmCodes.includes(item.roomCode) ? item.roomCode : (rmCodes[0] || 'H209');
+        tStmt.run(tid, tid, item.teamName, item.cohort, item.track, rc, item.zoneName, item.leaderName, item.leaderStudentId,
+          item.m2Name, item.m2Id, item.m3Name, item.m3Id, item.m4Name, item.m4Id);
+
+        const members = [
+          { name: item.leaderName, sid: item.leaderStudentId, rk: 'leader', rl: 'Nhóm trưởng' },
+          ...(item.m2Name && item.m2Id ? [{ name: item.m2Name, sid: item.m2Id, rk: 'member', rl: 'Thành viên đội' }] : []),
+          ...(item.m3Name && item.m3Id ? [{ name: item.m3Name, sid: item.m3Id, rk: 'member', rl: 'Thành viên đội' }] : []),
+          ...(item.m4Name && item.m4Id ? [{ name: item.m4Name, sid: item.m4Id, rk: 'member', rl: 'Thành viên đội' }] : [])
+        ];
+        for (const m of members) {
+          const userId = 'U_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+          const tempPass = 'HK-' + m.sid.slice(-4);
+          uStmt.run(userId, m.name, m.sid, hashPassword(tempPass), tempPass, m.rk, m.rl, 'Phòng ' + rc, item.zoneName, tid, `Đội ${item.teamName} · Phòng ${rc}`);
+          tokStmt.run('ACT_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8), userId);
+        }
+        for (const [mCode, mName, ddl, pts] of msDefs) {
+          msStmt.run(`${tid}_${mCode}`, tid, mCode, mName, ddl, pts);
+        }
+        importedTeams++;
+      }
+
+    });
+
+    return sendJson(200, { ok: true, eventConfig: getEventConfig(db), importedTeams });
+  }
+
   return false;
 }
